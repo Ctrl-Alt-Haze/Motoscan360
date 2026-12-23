@@ -1,0 +1,2035 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>MotoScan 360 — Dirt Bike 3D Scanner</title>
+
+    <!-- Fonts: Teko for bold racing numbers/headers, Inter for clean iOS UI -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Teko:wght@600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        racing: ['Teko', 'sans-serif'],
+                    },
+                    colors: {
+                        moto: {
+                            orange: '#FF5500',
+                            neon: '#D4FF00',
+                            carbon: '#111315',
+                            panel: '#1A1D21',
+                            border: '#2B3036'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Three.js & Loaders + JSZip from reliable CDNs -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <style>
+        /* Carbon Fiber Background Pattern & iOS Native App Feel */
+        body {
+            background-color: #0B0C0E;
+            background-image: 
+                radial-gradient(circle at 50% 0%, rgba(255, 85, 0, 0.12), transparent 55%),
+                repeating-linear-gradient(45deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 2px, transparent 2px, transparent 6px);
+            color: #F3F4F6;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: calc(env(safe-area-inset-bottom) + 4.5rem);
+        }
+
+        .carbon-card {
+            background: linear-gradient(180deg, rgba(30, 34, 40, 0.92) 0%, rgba(20, 22, 26, 0.96) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6);
+        }
+
+        /* Custom Range Sliders for Touch */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 8px;
+            border-radius: 999px;
+            background: #2B3036;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #FF5500;
+            border: 3px solid #FFFFFF;
+            margin-top: -8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+        }
+
+        /* Flash Effect on Shutter */
+        @keyframes flashAnim {
+            0% { opacity: 0.95; }
+            100% { opacity: 0; }
+        }
+        .shutter-flash {
+            animation: flashAnim 0.28s ease-out forwards;
+        }
+
+        /* Hide scrollbars on horizontal pill strips */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Turntable touch surface */
+        .turntable-stage {
+            touch-action: pan-y;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-moto-orange selection:text-white">
+
+    <!-- Toast Notification Banner (No alert() ever!) -->
+    <div id="toastContainer" class="fixed top-4 left-4 right-4 z-50 pointer-events-none flex flex-col items-center gap-2" style="margin-top: env(safe-area-inset-top);"></div>
+
+    <!-- Top Racing Header -->
+    <header class="sticky top-0 z-30 backdrop-blur-xl bg-[#0B0C0E]/85 border-b border-white/10 px-4 py-2.5">
+        <div class="max-w-xl mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <!-- Custom SVG Dirt Bike Helmet/Wheel Badge -->
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-moto-orange to-amber-500 flex items-center justify-center shadow-lg shadow-moto-orange/25">
+                    <svg class="w-6 h-6 text-black" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="5.5" cy="17.5" r="3.5"/>
+                        <circle cx="18.5" cy="17.5" r="3.5"/>
+                        <path d="M15 6h2l3 11.5"/>
+                        <path d="M5.5 17.5L10 10h5l2.5 4.5H10"/>
+                        <path d="M7 10l3-3h3"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-1.5">
+                        <h1 class="font-racing text-2xl leading-none tracking-wide text-white uppercase">MOTOSCAN <span class="text-moto-orange">360</span></h1>
+                        <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-moto-neon/15 text-moto-neon border border-moto-neon/30">iOS PRO</span>
+                    </div>
+                    <p class="text-[11px] text-gray-400 leading-tight">Motocross 360° Spin & 3D Mesh Scanner</p>
+                </div>
+            </div>
+
+            <!-- Quick Demo Bike Button -->
+            <button onclick="loadDemoBikeSpin()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 active:scale-95 transition flex items-center gap-1.5 border border-white/10 text-xs font-semibold text-moto-neon">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span>Demo Spin</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 w-full max-w-xl mx-auto px-3.5 pt-3 pb-8">
+
+        <!-- =================================================================== -->
+        <!-- TAB 1: 360° INTERACTIVE SPIN (CAMERA + TURNTABLE VIEWER)            -->
+        <!-- =================================================================== -->
+        <section id="tab-spin" class="space-y-4">
+            
+            <!-- Sub-mode Pill Switcher: Capture vs View 360 -->
+            <div class="grid grid-cols-2 p-1 rounded-2xl bg-moto-panel border border-white/10">
+                <button id="btnSubCapture" onclick="switchSpinSubmode('capture')" class="py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center justify-center gap-1.5 bg-moto-orange text-white shadow">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><circle cx="12" cy="13" r="3"/></svg>
+                    1. Walkaround Cam
+                </button>
+                <button id="btnSubViewer" onclick="switchSpinSubmode('viewer')" class="py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center justify-center gap-1.5 text-gray-400 hover:text-white">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    2. 360° Turntable (<span id="spinCountBadge">0</span>)
+                </button>
+            </div>
+
+            <!-- SUB-VIEW A: LIVE WALKAROUND CAMERA HUD -->
+            <div id="spinCapturePanel" class="space-y-3.5">
+                
+                <!-- Camera Viewport Card -->
+                <div class="relative rounded-3xl overflow-hidden bg-black border-2 border-moto-border aspect-[4/3] shadow-2xl">
+                    
+                    <!-- Live iOS Video Stream -->
+                    <video id="cameraVideo" playsinline autoplay muted class="w-full h-full object-cover hidden"></video>
+
+                    <!-- Ghost Onion-Skin Previous Frame Overlay -->
+                    <img id="onionSkinImg" alt="Previous frame alignment" class="absolute inset-0 w-full h-full object-cover opacity-30 pointer-events-none hidden mix-blend-screen" />
+
+                    <!-- Camera Inactive / Permission Fallback State -->
+                    <div id="cameraStartOverlay" class="absolute inset-0 flex flex-col items-center justify-center p-5 text-center bg-gradient-to-b from-gray-900/95 to-black/95 z-10">
+                        <div class="w-14 h-14 rounded-2xl bg-moto-orange/15 border border-moto-orange/40 flex items-center justify-center mb-3 text-moto-orange">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                            </svg>
+                        </div>
+                        <h2 class="font-racing text-2xl uppercase tracking-wide text-white">Ready to Scan Your Bike</h2>
+                        <p id="cameraStatusText" class="text-xs text-gray-400 max-w-xs mt-1 mb-4">
+                            Park your dirt bike on its stand with 6 feet of space all around. Walk in a circle & keep the bike inside the AR guide!
+                        </p>
+
+                        <div class="flex flex-wrap items-center justify-center gap-2.5 w-full max-w-xs">
+                            <button onclick="startLiveCamera()" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-moto-orange to-amber-500 text-black font-extrabold text-sm shadow-lg shadow-moto-orange/30 active:scale-95 transition flex items-center justify-center gap-2">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/></svg>
+                                Start Live iPhone Camera
+                            </button>
+
+                            <!-- Native iOS Camera / Photo Upload Fallback (Always works even in sandboxed iframe!) -->
+                            <label class="flex-1 py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs cursor-pointer active:scale-95 transition flex items-center justify-center gap-1.5">
+                                <svg class="w-4 h-4 text-moto-neon" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/></svg>
+                                <span>iOS Native Snap</span>
+                                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleFallbackFiles(event, 'spin')">
+                            </label>
+
+                            <label class="flex-1 py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs cursor-pointer active:scale-95 transition flex items-center justify-center gap-1.5">
+                                <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                                <span>Batch Upload</span>
+                                <input type="file" accept="image/*" multiple class="hidden" onchange="handleFallbackFiles(event, 'spin')">
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- AR Motocross Bike Wireframe Alignment Stencil Overlay -->
+                    <div id="arGuideOverlay" class="absolute inset-0 pointer-events-none flex items-center justify-center p-6">
+                        <svg viewBox="0 0 320 200" class="w-4/5 h-4/5 text-moto-neon/55 drop-shadow-[0_0_6px_rgba(212,255,0,0.4)]">
+                            <!-- Center Crosshair -->
+                            <line x1="160" y1="20" x2="160" y2="180" stroke="currentColor" stroke-width="0.8" stroke-dasharray="4 4" opacity="0.6"/>
+                            <line x1="20" y1="115" x2="300" y2="115" stroke="currentColor" stroke-width="0.8" stroke-dasharray="4 4" opacity="0.6"/>
+                            <!-- Corner Framing Brackets -->
+                            <path d="M15 35 V15 H35 M285 15 H305 V35 M305 165 V185 H285 M35 185 H15 V165" fill="none" stroke="#FF5500" stroke-width="2.5" stroke-linecap="round"/>
+                            <!-- Stylized Dirt Bike Profile Silhouette Stencil -->
+                            <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3">
+                                <!-- Rear & Front Tires -->
+                                <circle cx="72" cy="142" r="34"/>
+                                <circle cx="248" cy="142" r="34"/>
+                                <!-- Swingarm & Forks -->
+                                <path d="M72 142 L135 128 L165 88 L220 75 L248 142"/>
+                                <!-- High Front Fender & Rear Tail -->
+                                <path d="M223 86 Q255 82 272 98"/>
+                                <path d="M55 92 L115 96 L158 88 L198 68 L215 52 L205 46"/>
+                                <!-- Engine Cradle / Skidplate -->
+                                <path d="M135 128 L155 142 L188 135 L198 92"/>
+                            </g>
+                        </svg>
+                    </div>
+
+                    <!-- Top HUD Badges inside Camera -->
+                    <div class="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none z-20">
+                        <div class="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/15 flex items-center gap-1.5 text-[11px] font-bold">
+                            <span id="camLiveDot" class="w-2 h-2 rounded-full bg-gray-500"></span>
+                            <span id="stepIndicatorText">STEP 1 / 24 (0°)</span>
+                        </div>
+                        <div id="autoTimerCountdown" class="hidden px-3 py-1 rounded-full bg-moto-orange text-black font-extrabold text-xs shadow-lg">
+                            AUTO: 2.0s
+                        </div>
+                    </div>
+
+                    <!-- White Shutter Flash Layer -->
+                    <div id="shutterFlashLayer" class="absolute inset-0 bg-white opacity-0 pointer-events-none z-30"></div>
+                </div>
+
+                <!-- Control Toolbar: Onion Skin, AR Stencil, Auto-Timer, Native Fallback -->
+                <div class="grid grid-cols-3 gap-2">
+                    <button id="btnToggleOnion" onclick="toggleOnionSkin()" class="py-2.5 px-2 rounded-2xl carbon-card text-xs font-semibold flex items-center justify-center gap-1.5 text-gray-300 active:scale-95 transition">
+                        <span id="onionStatusDot" class="w-2 h-2 rounded-full bg-moto-neon"></span>
+                        Ghost Align
+                    </button>
+                    <button id="btnToggleStencil" onclick="toggleArStencil()" class="py-2.5 px-2 rounded-2xl carbon-card text-xs font-semibold flex items-center justify-center gap-1.5 text-gray-300 active:scale-95 transition">
+                        <span id="stencilStatusDot" class="w-2 h-2 rounded-full bg-moto-neon"></span>
+                        Bike Guide
+                    </button>
+                    <button id="btnToggleAuto" onclick="toggleAutoCapture()" class="py-2.5 px-2 rounded-2xl carbon-card text-xs font-semibold flex items-center justify-center gap-1.5 text-gray-300 active:scale-95 transition">
+                        <span id="autoStatusDot" class="w-2 h-2 rounded-full bg-gray-500"></span>
+                        2s Auto-Snap
+                    </button>
+                </div>
+
+                <!-- Big Shutter Button with 24-Step Interactive Compass Ring -->
+                <div class="carbon-card rounded-3xl p-4 flex items-center justify-between gap-3">
+                    <!-- Left: Native iOS Camera/Upload quick trigger (always available!) -->
+                    <div class="flex flex-col items-center gap-1.5 w-20">
+                        <label class="w-12 h-12 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 flex items-center justify-center cursor-pointer active:scale-90 transition" title="Native iOS Camera or Gallery">
+                            <svg class="w-6 h-6 text-moto-neon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                            <input type="file" accept="image/*" multiple class="hidden" onchange="handleFallbackFiles(event, 'spin')">
+                        </label>
+                        <span class="text-[10px] text-gray-400 font-semibold text-center leading-tight">Add Photos</span>
+                    </div>
+
+                    <!-- Center: 24-Segment Compass Ring + Big Thumb Shutter -->
+                    <div class="relative flex items-center justify-center w-28 h-28">
+                        <svg id="compassRingSvg" viewBox="0 0 120 120" class="absolute inset-0 w-full h-full -rotate-90 pointer-events-none"></svg>
+                        <button id="btnMainShutter" onclick="captureSpinFrame()" class="w-20 h-20 rounded-full bg-gradient-to-b from-white to-gray-200 p-1.5 shadow-[0_0_25px_rgba(255,85,0,0.45)] active:scale-90 transition flex items-center justify-center">
+                            <div class="w-full h-full rounded-full border-[3px] border-black bg-moto-orange flex flex-col items-center justify-center">
+                                <span class="font-racing text-xl leading-none text-black font-bold">SNAP</span>
+                                <span id="shutterCountSub" class="text-[10px] font-extrabold text-black/80">0 / 24</span>
+                            </div>
+                        </button>
+                    </div>
+
+                    <!-- Right: Finish & Open 360° Turntable -->
+                    <div class="flex flex-col items-center gap-1.5 w-20">
+                        <button onclick="finishAndOpenTurntable()" class="w-12 h-12 rounded-2xl bg-moto-neon/20 hover:bg-moto-neon/30 border border-moto-neon/50 text-moto-neon flex items-center justify-center active:scale-90 transition">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+                        </button>
+                        <span class="text-[10px] text-moto-neon font-bold text-center leading-tight">View 360°</span>
+                    </div>
+                </div>
+
+                <!-- Captured Filmstrip Thumbnail Bar -->
+                <div id="spinFilmstripWrap" class="hidden carbon-card rounded-2xl p-3 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-gray-300 uppercase tracking-wider">Walkaround Frames</span>
+                        <button onclick="clearSpinFrames()" class="text-[11px] font-semibold text-red-400 hover:text-red-300">Reset All</button>
+                    </div>
+                    <div id="spinFilmstrip" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+                </div>
+            </div>
+
+            <!-- SUB-VIEW B: INTERACTIVE 360° TOUCH TURNTABLE VIEWER -->
+            <div id="spinViewerPanel" class="hidden space-y-4">
+                
+                <!-- Interactive Turntable Stage -->
+                <div id="turntableStage" class="turntable-stage relative rounded-3xl overflow-hidden bg-gradient-to-b from-[#1A1D22] to-[#090A0C] border-2 border-moto-orange/40 aspect-[4/3] shadow-2xl flex items-center justify-center">
+                    
+                    <!-- Main Active 360 Frame -->
+                    <img id="turntableImage" alt="360 Bike Frame" class="w-full h-full object-contain transition-transform duration-75 origin-center select-none pointer-events-none" />
+
+                    <!-- Empty State Prompt -->
+                    <div id="turntableEmptyState" class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-black/85">
+                        <p class="font-racing text-2xl uppercase text-white mb-1">No 360° Spin Frames Yet</p>
+                        <p class="text-xs text-gray-400 max-w-xs mb-4">Snap at least 8 walkaround photos of your dirt bike—or load our instant 3D Demo Bike Spin right now!</p>
+                        <div class="flex gap-2.5">
+                            <button onclick="loadDemoBikeSpin()" class="px-4 py-2.5 rounded-xl bg-moto-neon text-black font-extrabold text-xs active:scale-95 transition">Load Demo Dirt Bike</button>
+                            <button onclick="switchSpinSubmode('capture')" class="px-4 py-2.5 rounded-xl bg-white/10 text-white font-bold text-xs border border-white/15">Open Camera</button>
+                        </div>
+                    </div>
+
+                    <!-- Custom Rider Number Plate Overlay Badge -->
+                    <div id="riderPlateOverlay" class="absolute top-3 left-3 pointer-events-none flex items-center gap-2 px-3 py-1.5 rounded-xl bg-black/75 backdrop-blur-md border border-white/15 shadow-lg">
+                        <div id="plateNumberBox" class="px-2 py-0.5 rounded-lg bg-moto-neon text-black font-racing text-xl leading-none font-bold tracking-tight">
+                            #199
+                        </div>
+                        <div class="leading-tight">
+                            <div id="plateRiderName" class="font-racing text-base uppercase tracking-wider text-white leading-none">FACTORY RIDER</div>
+                            <div class="text-[9px] font-bold text-moto-orange uppercase">360° MOTOSCAN</div>
+                        </div>
+                    </div>
+
+                    <!-- Angle & Zoom Indicator Pill -->
+                    <div class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-[11px] font-bold text-moto-neon pointer-events-none">
+                        <span id="turntableAngleLabel">0°</span> • <span id="turntableZoomLabel">1.0x</span>
+                    </div>
+
+                    <!-- Bottom Swipe Hint -->
+                    <div class="absolute bottom-2.5 inset-x-4 flex items-center justify-between pointer-events-none text-[11px] text-white/70 font-medium bg-black/50 backdrop-blur-sm px-3 py-1 rounded-full border border-white/10">
+                        <span>◀ Swipe Left / Right to Spin ▶</span>
+                        <span id="turntableFrameCounter">1 / 24</span>
+                    </div>
+                </div>
+
+                <!-- Turntable Scrub Controls + Auto-Spin + Gyro Tilt + Zoom -->
+                <div class="carbon-card rounded-3xl p-4 space-y-3.5">
+                    <div class="flex items-center gap-3">
+                        <button id="btnAutoSpin" onclick="toggleTurntableAutoSpin()" class="px-3.5 py-2 rounded-xl bg-moto-orange text-black font-extrabold text-xs uppercase flex items-center gap-1.5 active:scale-95 transition shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                            <span id="autoSpinText">Auto Spin</span>
+                        </button>
+
+                        <input id="turntableSlider" type="range" min="0" max="23" value="0" class="w-full" oninput="onTurntableSlider(this.value)">
+                    </div>
+
+                    <!-- Detail Zoom & iPhone Gyro Tilt Controls -->
+                    <div class="grid grid-cols-2 gap-2.5 pt-1 border-t border-white/10">
+                        <div class="flex items-center gap-2 bg-black/40 px-3 py-2 rounded-xl border border-white/5">
+                            <span class="text-[11px] font-bold text-gray-400 shrink-0">ZOOM</span>
+                            <input id="zoomSlider" type="range" min="1" max="2.6" step="0.1" value="1" class="w-full" oninput="setTurntableZoom(this.value)">
+                        </div>
+                        <button id="btnGyroTilt" onclick="toggleGyroTilt()" class="py-2 px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-gray-200 flex items-center justify-center gap-1.5 active:scale-95 transition">
+                            <svg class="w-4 h-4 text-moto-neon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                            <span id="gyroBtnLabel">Tilt Spin: Off</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Customize Rider Name & Bike Number Plate -->
+                <div class="carbon-card rounded-3xl p-4 space-y-3">
+                    <h3 class="font-racing text-xl uppercase tracking-wide text-white flex items-center gap-2">
+                        <span class="w-2 h-5 rounded bg-moto-orange inline-block"></span>
+                        Customize Rider Number Plate
+                    </h3>
+                    <div class="grid grid-cols-3 gap-2.5">
+                        <div class="col-span-2">
+                            <label class="text-[10px] font-bold uppercase text-gray-400">Rider Name / Bike Model</label>
+                            <input id="inputRiderName" type="text" maxlength="20" value="FACTORY RIDER" oninput="updateRiderPlate()" class="mt-1 w-full px-3 py-2 rounded-xl bg-black/60 border border-white/15 text-sm font-bold text-white focus:outline-none focus:border-moto-orange">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-bold uppercase text-gray-400">Race #</label>
+                            <input id="inputRaceNumber" type="text" maxlength="4" value="199" oninput="updateRiderPlate()" class="mt-1 w-full px-3 py-2 rounded-xl bg-black/60 border border-white/15 text-sm font-extrabold text-moto-neon focus:outline-none focus:border-moto-neon">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Export & Share Standalone Interactive 360° HTML or ZIP -->
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button onclick="exportStandalone360Html()" class="py-3.5 px-3 rounded-2xl bg-gradient-to-r from-moto-orange to-amber-500 text-black font-extrabold text-xs uppercase tracking-wide shadow-lg shadow-moto-orange/25 active:scale-95 transition flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+                        Share 360° File
+                    </button>
+                    <button onclick="downloadSpinZip()" class="py-3.5 px-3 rounded-2xl carbon-card border border-moto-neon/40 text-moto-neon font-extrabold text-xs uppercase tracking-wide active:scale-95 transition flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                        Download .ZIP
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- TAB 2: FULL 3D MESH PHOTOGRAMMETRY GUIDE & DATASET ZIPPER           -->
+        <!-- =================================================================== -->
+        <section id="tab-mesh" class="hidden space-y-4">
+            <div class="carbon-card rounded-3xl p-4 space-y-3">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-moto-orange/20 text-moto-orange">Photogrammetry Dataset</span>
+                        <h2 class="font-racing text-2xl uppercase text-white mt-1">3-Ring Full 3D Mesh Builder</h2>
+                        <p class="text-xs text-gray-400">Capture 40 overlapping photos across 3 heights, then export a clean `.zip` ready for Mac Object Capture, RealityScan, or Blender!</p>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div id="meshTotalCount" class="font-racing text-3xl leading-none text-moto-neon">0/40</div>
+                        <span class="text-[10px] text-gray-400 font-bold uppercase">Total Shots</span>
+                    </div>
+                </div>
+
+                <!-- Overall Progress Bar -->
+                <div class="w-full h-2.5 rounded-full bg-black/60 overflow-hidden border border-white/10">
+                    <div id="meshOverallBar" class="h-full bg-gradient-to-r from-moto-orange to-moto-neon transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- RING 1: EYE-LEVEL WALKAROUND (16 SHOTS) -->
+            <div class="carbon-card rounded-3xl p-4 space-y-3 border-l-4 border-l-moto-orange">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="font-racing text-xl uppercase text-white">Ring 1: Standing Eye-Level (16 Shots)</h3>
+                        <p class="text-xs text-gray-400">Shrouds, number plates, seat, fuel tank & graphics</p>
+                    </div>
+                    <span id="ring1CountBadge" class="px-2.5 py-1 rounded-xl bg-moto-orange/20 text-moto-orange font-extrabold text-xs">0 / 16</span>
+                </div>
+
+                <div id="ring1Slots" class="grid grid-cols-8 gap-1.5"></div>
+
+                <div class="flex gap-2 pt-1">
+                    <label class="flex-1 py-2.5 px-3 rounded-xl bg-moto-orange text-black font-extrabold text-xs uppercase cursor-pointer active:scale-95 transition flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/></svg>
+                        Snap Camera
+                        <input type="file" accept="image/*" capture="environment" class="hidden" onchange="addMeshRingPhotos(event, 'ring1')">
+                    </label>
+                    <label class="flex-1 py-2.5 px-3 rounded-xl bg-white/10 text-white font-bold text-xs cursor-pointer active:scale-95 transition flex items-center justify-center gap-1.5 border border-white/10">
+                        Batch Select
+                        <input type="file" accept="image/*" multiple class="hidden" onchange="addMeshRingPhotos(event, 'ring1')">
+                    </label>
+                </div>
+            </div>
+
+            <!-- RING 2: LOW-ANGLE CROUCH (16 SHOTS) -->
+            <div class="carbon-card rounded-3xl p-4 space-y-3 border-l-4 border-l-moto-neon">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="font-racing text-xl uppercase text-white">Ring 2: Low Crouch Angle (16 Shots)</h3>
+                        <p class="text-xs text-gray-400">Engine cases, pipe, swingarm, linkage, pegs & hubs</p>
+                    </div>
+                    <span id="ring2CountBadge" class="px-2.5 py-1 rounded-xl bg-moto-neon/20 text-moto-neon font-extrabold text-xs">0 / 16</span>
+                </div>
+
+                <div id="ring2Slots" class="grid grid-cols-8 gap-1.5"></div>
+
+                <div class="flex gap-2 pt-1">
+                    <label class="flex-1 py-2.5 px-3 rounded-xl bg-moto-neon text-black font-extrabold text-xs uppercase cursor-pointer active:scale-95 transition flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/></svg>
+                        Snap Low Shot
+                        <input type="file" accept="image/*" capture="environment" class="hidden" onchange="addMeshRingPhotos(event, 'ring2')">
+                    </label>
+                    <label class="flex-1 py-2.5 px-3 rounded-xl bg-white/10 text-white font-bold text-xs cursor-pointer active:scale-95 transition flex items-center justify-center gap-1.5 border border-white/10">
+                        Batch Select
+                        <input type="file" accept="image/*" multiple class="hidden" onchange="addMeshRingPhotos(event, 'ring2')">
+                    </label>
+                </div>
+            </div>
+
+            <!-- RING 3: HIGH-ANGLE COCKPIT & CONTROLS (8 SHOTS) -->
+            <div class="carbon-card rounded-3xl p-4 space-y-3 border-l-4 border-l-sky-400">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="font-racing text-xl uppercase text-white">Ring 3: High Cockpit & Bars (8 Shots)</h3>
+                        <p class="text-xs text-gray-400">Handlebars, triple clamps, bar pad, levers & top fender</p>
+                    </div>
+                    <span id="ring3CountBadge" class="px-2.5 py-1 rounded-xl bg-sky-400/20 text-sky-400 font-extrabold text-xs">0 / 8</span>
+                </div>
+
+                <div id="ring3Slots" class="grid grid-cols-8 gap-1.5"></div>
+
+                <div class="flex gap-2 pt-1">
+                    <label class="flex-1 py-2.5 px-3 rounded-xl bg-sky-400 text-black font-extrabold text-xs uppercase cursor-pointer active:scale-95 transition flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/></svg>
+                        Snap Cockpit
+                        <input type="file" accept="image/*" capture="environment" class="hidden" onchange="addMeshRingPhotos(event, 'ring3')">
+                    </label>
+                    <label class="flex-1 py-2.5 px-3 rounded-xl bg-white/10 text-white font-bold text-xs cursor-pointer active:scale-95 transition flex items-center justify-center gap-1.5 border border-white/10">
+                        Batch Select
+                        <input type="file" accept="image/*" multiple class="hidden" onchange="addMeshRingPhotos(event, 'ring3')">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Export Full Structured Photogrammetry ZIP + Sync from 360 Walkaround -->
+            <div class="space-y-2.5">
+                <button onclick="importWalkaroundToRing1()" class="w-full py-3 px-4 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white active:scale-95 transition">
+                    Copy Photos from 360° Walkaround into Ring 1
+                </button>
+                <button onclick="downloadFullMeshDatasetZip()" class="w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-moto-orange via-amber-500 to-moto-neon text-black font-extrabold text-sm uppercase tracking-wider shadow-xl shadow-moto-orange/25 active:scale-95 transition flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    Export Structured 3D Dataset (.ZIP)
+                </button>
+            </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- TAB 3: THREE.JS 3D GARAGE & .GLB / .OBJ / .STL MODEL INSPECTOR      -->
+        <!-- =================================================================== -->
+        <section id="tab-3d" class="hidden space-y-4">
+            <div class="carbon-card rounded-3xl p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-moto-neon/20 text-moto-neon">Interactive Three.js Engine</span>
+                        <h2 class="font-racing text-2xl uppercase text-white mt-0.5">3D Dirt Bike Garage & Mesh Viewer</h2>
+                    </div>
+                    <!-- Upload Custom 3D Scan (.glb, .gltf, .obj, .stl) from iPhone Files -->
+                    <label class="px-3 py-2 rounded-xl bg-moto-orange text-black font-extrabold text-xs uppercase cursor-pointer active:scale-95 transition flex items-center gap-1.5 shrink-0 shadow">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                        Load .GLB/.OBJ/.STL
+                        <input type="file" accept=".glb,.gltf,.obj,.stl" class="hidden" onchange="loadUser3DModel(event)">
+                    </label>
+                </div>
+
+                <!-- 3D WebGL Canvas Viewport -->
+                <div id="threeViewportContainer" class="relative w-full aspect-[4/3] rounded-2xl overflow-hidden bg-[#0D0F12] border border-white/15">
+                    <canvas id="threeCanvas" class="w-full h-full block"></canvas>
+
+                    <!-- Top-Left Telemetry Overlay -->
+                    <div class="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-black/70 backdrop-blur-md border border-white/10 text-[10px] font-bold text-gray-300 pointer-events-none">
+                        <div id="modelTitleBadge" class="text-moto-neon uppercase">MX-450F Procedural Preview</div>
+                        <div id="wheelbaseInfoText" class="text-gray-400">1 finger: Orbit • 2 fingers: Pinch Zoom</div>
+                    </div>
+
+                    <!-- Wheelbase Ruler Overlay Pill (when active) -->
+                    <div id="rulerReadout" class="hidden absolute bottom-2.5 left-2.5 right-2.5 px-3 py-1.5 rounded-xl bg-moto-neon/95 text-black font-extrabold text-xs flex items-center justify-between shadow-lg pointer-events-none">
+                        <span>WHEELBASE: 1,485 mm (58.5 in)</span>
+                        <span>SEAT: 960 mm</span>
+                    </div>
+                </div>
+
+                <!-- Bike Factory Plastics Color Picker & Wireframe / Ruler Toggles -->
+                <div class="space-y-3 pt-1">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-gray-300 uppercase">Factory Plastics Color</span>
+                        <div class="flex items-center gap-2">
+                            <button onclick="setBikePlasticsColor('#FF5500', 'KTM Orange')" class="w-7 h-7 rounded-full bg-[#FF5500] border-2 border-white shadow active:scale-90 transition" title="KTM Orange"></button>
+                            <button onclick="setBikePlasticsColor('#E11D48', 'Honda/GasGas Red')" class="w-7 h-7 rounded-full bg-[#E11D48] border-2 border-white/40 shadow active:scale-90 transition" title="Factory Red"></button>
+                            <button onclick="setBikePlasticsColor('#2563EB', 'Yamaha Blue')" class="w-7 h-7 rounded-full bg-[#2563EB] border-2 border-white/40 shadow active:scale-90 transition" title="Yamaha Blue"></button>
+                            <button onclick="setBikePlasticsColor('#65A30D', 'Kawasaki Green')" class="w-7 h-7 rounded-full bg-[#65A30D] border-2 border-white/40 shadow active:scale-90 transition" title="Kawi Green"></button>
+                            <button onclick="setBikePlasticsColor('#FACC15', 'Suzuki Yellow')" class="w-7 h-7 rounded-full bg-[#FACC15] border-2 border-white/40 shadow active:scale-90 transition" title="RMZ Yellow"></button>
+                            <button onclick="setBikePlasticsColor('#F3F4F6', 'Husky White')" class="w-7 h-7 rounded-full bg-[#F3F4F6] border-2 border-white/40 shadow active:scale-90 transition" title="Husky White"></button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2">
+                        <button id="btn3DWireframe" onclick="toggle3DWireframe()" class="py-2.5 px-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-bold text-white active:scale-95 transition">
+                            Wireframe
+                        </button>
+                        <button id="btn3DRuler" onclick="toggle3DRuler()" class="py-2.5 px-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-bold text-white active:scale-95 transition">
+                            Wheelbase Ruler
+                        </button>
+                        <button onclick="resetProceduralBike()" class="py-2.5 px-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-bold text-moto-neon active:scale-95 transition">
+                            Reset MX Bike
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- TAB 4: PRO DIRT BIKE 3D SCANNING CHECKLIST & TIPS                   -->
+        <!-- =================================================================== -->
+        <section id="tab-tips" class="hidden space-y-3.5">
+            <div class="carbon-card rounded-3xl p-4">
+                <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-moto-neon/20 text-moto-neon">Pro Pit Guide</span>
+                <h2 class="font-racing text-2xl uppercase text-white mt-1">How to Scan Shiny Dirt Bikes Like a Pro</h2>
+                <p class="text-xs text-gray-400">Motocross bikes have glossy plastics, chrome fork tubes, and thin spokes. Check off these 5 pro tricks before scanning:</p>
+            </div>
+
+            <!-- Interactive Checklist Cards -->
+            <div class="space-y-2.5">
+                <label class="carbon-card rounded-2xl p-3.5 flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" checked class="mt-1 w-5 h-5 accent-[#FF5500] rounded">
+                    <div>
+                        <h4 class="font-bold text-sm text-white">1. Overcast Sky or Shade Only (No Harsh Sun!)</h4>
+                        <p class="text-xs text-gray-400 mt-0.5">Bright sun creates moving mirror glare on glossy shrouds and chrome forks that confuses 3D software. Shoot under clouds, at dusk, or under an EZ-Up pit tent.</p>
+                    </div>
+                </label>
+
+                <label class="carbon-card rounded-2xl p-3.5 flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" class="mt-1 w-5 h-5 accent-[#FF5500] rounded">
+                    <div>
+                        <h4 class="font-bold text-sm text-white">2. Light Track Dust is Actually Awesome!</h4>
+                        <p class="text-xs text-gray-400 mt-0.5">Don't armor-all or polish the plastics right before scanning! A light dry dusty film (or baby powder/foot spray on chrome fork tubes) gives the 3D scanner thousands of micro surface points to lock onto.</p>
+                    </div>
+                </label>
+
+                <label class="carbon-card rounded-2xl p-3.5 flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" class="mt-1 w-5 h-5 accent-[#FF5500] rounded">
+                    <div>
+                        <h4 class="font-bold text-sm text-white">3. Center Stand on Textured Ground</h4>
+                        <p class="text-xs text-gray-400 mt-0.5">Put the bike on a center box stand on gravel, concrete, or a pit mat with logos. Avoid moving the handlebars or spinning the wheels mid-scan!</p>
+                    </div>
+                </label>
+
+                <label class="carbon-card rounded-2xl p-3.5 flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" class="mt-1 w-5 h-5 accent-[#FF5500] rounded">
+                    <div>
+                        <h4 class="font-bold text-sm text-white">4. Fill the Frame (75% Bike, 25% Margin)</h4>
+                        <p class="text-xs text-gray-400 mt-0.5">Step close enough that the bike fills most of the screen without chopping off the front fender or rear tire knob. Move your feet—don't use digital zoom!</p>
+                    </div>
+                </label>
+
+                <label class="carbon-card rounded-2xl p-3.5 flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" class="mt-1 w-5 h-5 accent-[#FF5500] rounded">
+                    <div>
+                        <h4 class="font-bold text-sm text-white">5. Free 3D Mesh Conversion Workflow</h4>
+                        <p class="text-xs text-gray-400 mt-0.5">Export your 40-photo `.ZIP` from Tab 2, AirDrop to a Mac (use built-in Object Capture / RealityComposer) or import into free Epic RealityScan / Polycam, then load your `.GLB` back into Tab 3!</p>
+                    </div>
+                </label>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Hidden Offscreen Canvas for High-Res Photo Capture & Demo Bike Rendering -->
+    <canvas id="captureCanvas" class="hidden"></canvas>
+
+    <!-- Bottom iOS Native-Style Tab Bar -->
+    <nav class="fixed bottom-0 inset-x-0 z-40 backdrop-blur-xl bg-[#111317]/95 border-t border-white/10" style="padding-bottom: env(safe-area-inset-bottom);">
+        <div class="max-w-xl mx-auto grid grid-cols-4 px-2 py-1.5">
+            <button id="nav-spin" onclick="switchMainTab('spin')" class="py-1.5 flex flex-col items-center justify-center gap-0.5 text-moto-orange font-bold">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span class="text-[10px] tracking-tight">360° Spin</span>
+            </button>
+
+            <button id="nav-mesh" onclick="switchMainTab('mesh')" class="py-1.5 flex flex-col items-center justify-center gap-0.5 text-gray-400 hover:text-white font-semibold">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5"/></svg>
+                <span class="text-[10px] tracking-tight">3D Dataset</span>
+            </button>
+
+            <button id="nav-3d" onclick="switchMainTab('3d')" class="py-1.5 flex flex-col items-center justify-center gap-0.5 text-gray-400 hover:text-white font-semibold">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                <span class="text-[10px] tracking-tight">3D Garage</span>
+            </button>
+
+            <button id="nav-tips" onclick="switchMainTab('tips')" class="py-1.5 flex flex-col items-center justify-center gap-0.5 text-gray-400 hover:text-white font-semibold">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
+                <span class="text-[10px] tracking-tight">Pit Tips</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ======================================================================= -->
+    <!-- APPLICATION LOGIC: CAMERA, 360 TURNTABLE, THREE.JS GARAGE & JSZIP       -->
+    <!-- ======================================================================= -->
+    <script>
+        // ---------------------------------------------------------------------
+        // GLOBAL APP STATE
+        // ---------------------------------------------------------------------
+        const TOTAL_SPIN_STEPS = 24;
+        const appState = {
+            activeTab: 'spin',
+            spinSubmode: 'capture',
+            stream: null,
+            cameraActive: false,
+            onionSkinEnabled: true,
+            arStencilEnabled: true,
+            autoCaptureTimer: null,
+            autoCountdownInterval: null,
+
+            // 360 Spin Frames array of dataURLs
+            spinFrames: [],
+            currentTurntableIndex: 0,
+            turntableZoom: 1.0,
+            turntableAutoSpinId: null,
+            gyroEnabled: false,
+            gyroBaselineGamma: null,
+
+            // 3-Ring Photogrammetry Dataset
+            meshRings: {
+                ring1: [], // target 16
+                ring2: [], // target 16
+                ring3: []  // target 8
+            }
+        };
+
+        // Web Audio API short shutter/countdown beep (no external sound URLs!)
+        let audioCtx = null;
+        function playBeep(freq = 880, duration = 0.07) {
+            try {
+                if (!audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    audioCtx = new AudioContext();
+                }
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                // Ignore audio block if user hasn't tapped yet
+            }
+        }
+
+        // Custom Non-Blocking Toast Message (Never use alert!)
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const colors = {
+                info: 'bg-[#1A1D22] border-moto-orange text-white',
+                success: 'bg-[#142618] border-moto-neon text-moto-neon',
+                warn: 'bg-[#2A1710] border-amber-500 text-amber-300'
+            };
+            const toast = document.createElement('div');
+            toast.className = `px-4 py-2.5 rounded-2xl border shadow-2xl text-xs font-bold backdrop-blur-xl transition-all duration-300 transform translate-y-0 opacity-100 ${colors[type] || colors.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-8px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // ---------------------------------------------------------------------
+        // NAVIGATION: MAIN TABS & 360 SUB-MODES
+        // ---------------------------------------------------------------------
+        function switchMainTab(tabName) {
+            appState.activeTab = tabName;
+            ['spin', 'mesh', '3d', 'tips'].forEach(t => {
+                const sec = document.getElementById(`tab-${t}`);
+                const nav = document.getElementById(`nav-${t}`);
+                if (t === tabName) {
+                    sec.classList.remove('hidden');
+                    nav.classList.remove('text-gray-400', 'font-semibold');
+                    nav.classList.add('text-moto-orange', 'font-bold');
+                } else {
+                    sec.classList.add('hidden');
+                    nav.classList.remove('text-moto-orange', 'font-bold');
+                    nav.classList.add('text-gray-400', 'font-semibold');
+                }
+            });
+
+            if (tabName !== 'spin') {
+                stopAutoCapture();
+            }
+            if (tabName === '3d') {
+                initThreeGarage();
+                resizeThreeGarage();
+            }
+        }
+
+        function switchSpinSubmode(submode) {
+            appState.spinSubmode = submode;
+            const capPanel = document.getElementById('spinCapturePanel');
+            const viewPanel = document.getElementById('spinViewerPanel');
+            const btnCap = document.getElementById('btnSubCapture');
+            const btnView = document.getElementById('btnSubViewer');
+
+            if (submode === 'capture') {
+                capPanel.classList.remove('hidden');
+                viewPanel.classList.add('hidden');
+                btnCap.className = 'py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center justify-center gap-1.5 bg-moto-orange text-white shadow';
+                btnView.className = 'py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center justify-center gap-1.5 text-gray-400 hover:text-white';
+                stopTurntableAutoSpin();
+            } else {
+                capPanel.classList.add('hidden');
+                viewPanel.classList.remove('hidden');
+                btnView.className = 'py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center justify-center gap-1.5 bg-moto-orange text-white shadow';
+                btnCap.className = 'py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center justify-center gap-1.5 text-gray-400 hover:text-white';
+                stopAutoCapture();
+                refreshTurntableViewer();
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 24-SEGMENT COMPASS RING UI AROUND SHUTTER BUTTON
+        // ---------------------------------------------------------------------
+        function renderCompassRing() {
+            const svg = document.getElementById('compassRingSvg');
+            const cx = 60, cy = 60, r = 52;
+            const count = appState.spinFrames.length;
+            let html = '';
+
+            for (let i = 0; i < TOTAL_SPIN_STEPS; i++) {
+                const startAngle = (i / TOTAL_SPIN_STEPS) * Math.PI * 2 + 0.03;
+                const endAngle = ((i + 1) / TOTAL_SPIN_STEPS) * Math.PI * 2 - 0.03;
+                const x1 = cx + r * Math.cos(startAngle);
+                const y1 = cy + r * Math.sin(startAngle);
+                const x2 = cx + r * Math.cos(endAngle);
+                const y2 = cy + r * Math.sin(endAngle);
+
+                let stroke = '#2B3036';
+                let width = '5';
+                if (i < count) {
+                    stroke = '#D4FF00';
+                    width = '6';
+                } else if (i === count) {
+                    stroke = '#FF5500';
+                    width = '7';
+                }
+
+                html += `<path d="M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round"/>`;
+            }
+            svg.innerHTML = html;
+
+            // Update step labels & badges
+            const stepNum = Math.min(count + 1, TOTAL_SPIN_STEPS);
+            const deg = Math.round(((count % TOTAL_SPIN_STEPS) / TOTAL_SPIN_STEPS) * 360);
+            document.getElementById('stepIndicatorText').textContent = count >= TOTAL_SPIN_STEPS
+                ? `COMPLETE (${count} FRAMES)`
+                : `STEP ${stepNum} / ${TOTAL_SPIN_STEPS} (${deg}°)`;
+            document.getElementById('shutterCountSub').textContent = `${count} / ${TOTAL_SPIN_STEPS}`;
+            document.getElementById('spinCountBadge').textContent = count;
+        }
+
+        // ---------------------------------------------------------------------
+        // LIVE REAR CAMERA (iOS SAFARI OPTIMIZED + FALLBACKS)
+        // ---------------------------------------------------------------------
+        async function startLiveCamera() {
+            const video = document.getElementById('cameraVideo');
+            const overlay = document.getElementById('cameraStartOverlay');
+            const statusText = document.getElementById('cameraStatusText');
+            const liveDot = document.getElementById('camLiveDot');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                statusText.textContent = 'Live preview is blocked in this embedded view. Use "iOS Native Snap" or "Batch Upload" right below!';
+                showToast('Use iOS Native Snap button below!', 'warn');
+                return;
+            }
+
+            try {
+                if (appState.stream) {
+                    appState.stream.getTracks().forEach(t => t.stop());
+                }
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: false,
+                    video: {
+                        facingMode: { ideal: 'environment' },
+                        width: { ideal: 1280 },
+                        height: { ideal: 960 }
+                    }
+                });
+                appState.stream = stream;
+                video.srcObject = stream;
+                video.classList.remove('hidden');
+                await video.play();
+
+                appState.cameraActive = true;
+                overlay.classList.add('hidden');
+                liveDot.className = 'w-2 h-2 rounded-full bg-red-500 animate-pulse';
+                showToast('Rear camera active! Keep bike centered in stencil.', 'success');
+            } catch (err) {
+                appState.cameraActive = false;
+                statusText.textContent = 'Camera permission blocked or sandboxed iframe detected. Tap "iOS Native Snap" below—it opens your real iPhone camera directly!';
+                showToast('Live stream blocked—use "iOS Native Snap" button!', 'warn');
+            }
+        }
+
+        function triggerShutterFlash() {
+            const flash = document.getElementById('shutterFlashLayer');
+            flash.classList.remove('shutter-flash');
+            void flash.offsetWidth; // trigger reflow
+            flash.classList.add('shutter-flash');
+            playBeep(1040, 0.06);
+        }
+
+        function captureSpinFrame() {
+            const video = document.getElementById('cameraVideo');
+            if (!appState.cameraActive || video.readyState < 2) {
+                showToast('Start Live Camera first, or tap "Add Photos" / "Demo Spin"!', 'warn');
+                return;
+            }
+
+            const canvas = document.getElementById('captureCanvas');
+            const targetW = Math.min(1280, video.videoWidth || 1280);
+            const aspect = (video.videoHeight || 960) / (video.videoWidth || 1280);
+            const targetH = Math.round(targetW * aspect);
+
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, targetW, targetH);
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+            pushSpinFrame(dataUrl);
+            triggerShutterFlash();
+        }
+
+        function pushSpinFrame(dataUrl) {
+            appState.spinFrames.push(dataUrl);
+            updateOnionSkin();
+            renderCompassRing();
+            renderFilmstrip();
+
+            if (appState.spinFrames.length === TOTAL_SPIN_STEPS) {
+                stopAutoCapture();
+                showToast('24/24 Full 360° Circle Captured! Tap View 360°!', 'success');
+            }
+        }
+
+        // Native <input type="file" capture="environment"> & Multi-Photo Upload Handler
+        function handleFallbackFiles(event, targetMode) {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+
+            let loaded = 0;
+            files.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    // Resize large 12MP iPhone photos down to crisp 1280px so 24-36 frames stay snappy in Safari RAM
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.getElementById('captureCanvas');
+                        const maxDim = 1280;
+                        let w = img.width;
+                        let h = img.height;
+                        if (w > maxDim || h > maxDim) {
+                            if (w >= h) {
+                                h = Math.round((h / w) * maxDim);
+                                w = maxDim;
+                            } else {
+                                w = Math.round((w / h) * maxDim);
+                                h = maxDim;
+                            }
+                        }
+                        canvas.width = w;
+                        canvas.height = h;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, w, h);
+                        const compressed = canvas.toDataURL('image/jpeg', 0.86);
+
+                        if (targetMode === 'spin') {
+                            pushSpinFrame(compressed);
+                        }
+                        loaded++;
+                        if (loaded === files.length) {
+                            triggerShutterFlash();
+                            showToast(`Added ${loaded} photo${loaded > 1 ? 's' : ''} to 360° Spin!`, 'success');
+                        }
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+            event.target.value = '';
+        }
+
+        function updateOnionSkin() {
+            const onion = document.getElementById('onionSkinImg');
+            const count = appState.spinFrames.length;
+            if (appState.onionSkinEnabled && count > 0 && appState.cameraActive) {
+                onion.src = appState.spinFrames[count - 1];
+                onion.classList.remove('hidden');
+            } else {
+                onion.classList.add('hidden');
+            }
+        }
+
+        function toggleOnionSkin() {
+            appState.onionSkinEnabled = !appState.onionSkinEnabled;
+            document.getElementById('onionStatusDot').className = appState.onionSkinEnabled
+                ? 'w-2 h-2 rounded-full bg-moto-neon'
+                : 'w-2 h-2 rounded-full bg-gray-500';
+            updateOnionSkin();
+            showToast(`Ghost Onion-Skin: ${appState.onionSkinEnabled ? 'ON (30% previous frame)' : 'OFF'}`);
+        }
+
+        function toggleArStencil() {
+            appState.arStencilEnabled = !appState.arStencilEnabled;
+            document.getElementById('arGuideOverlay').classList.toggle('hidden', !appState.arStencilEnabled);
+            document.getElementById('stencilStatusDot').className = appState.arStencilEnabled
+                ? 'w-2 h-2 rounded-full bg-moto-neon'
+                : 'w-2 h-2 rounded-full bg-gray-500';
+        }
+
+        function toggleAutoCapture() {
+            if (appState.autoCaptureTimer) {
+                stopAutoCapture();
+                showToast('Auto-Snap Timer Stopped');
+                return;
+            }
+            if (!appState.cameraActive) {
+                showToast('Start Live Camera first to use 2s Auto-Snap!', 'warn');
+                return;
+            }
+            document.getElementById('autoStatusDot').className = 'w-2 h-2 rounded-full bg-moto-orange animate-ping';
+            const badge = document.getElementById('autoTimerCountdown');
+            badge.classList.remove('hidden');
+
+            let remaining = 2.0;
+            badge.textContent = `AUTO: ${remaining.toFixed(1)}s`;
+
+            appState.autoCountdownInterval = setInterval(() => {
+                remaining -= 0.2;
+                if (remaining <= 0.05) {
+                    captureSpinFrame();
+                    remaining = 2.0;
+                } else if (Math.abs(remaining - 0.6) < 0.08) {
+                    playBeep(660, 0.04);
+                }
+                badge.textContent = `AUTO: ${Math.max(0, remaining).toFixed(1)}s`;
+            }, 200);
+
+            appState.autoCaptureTimer = true;
+            showToast('Auto-Snap ON: Walk slowly around your bike!', 'success');
+        }
+
+        function stopAutoCapture() {
+            if (appState.autoCountdownInterval) {
+                clearInterval(appState.autoCountdownInterval);
+                appState.autoCountdownInterval = null;
+            }
+            appState.autoCaptureTimer = null;
+            const dot = document.getElementById('autoStatusDot');
+            if (dot) dot.className = 'w-2 h-2 rounded-full bg-gray-500';
+            const badge = document.getElementById('autoTimerCountdown');
+            if (badge) badge.classList.add('hidden');
+        }
+
+        function renderFilmstrip() {
+            const wrap = document.getElementById('spinFilmstripWrap');
+            const strip = document.getElementById('spinFilmstrip');
+            if (appState.spinFrames.length === 0) {
+                wrap.classList.add('hidden');
+                return;
+            }
+            wrap.classList.remove('hidden');
+            strip.innerHTML = appState.spinFrames.map((src, idx) => `
+                <div class="relative shrink-0 w-16 h-12 rounded-xl overflow-hidden border border-white/20 group">
+                    <img src="${src}" class="w-full h-full object-cover" alt="Frame ${idx + 1}">
+                    <span class="absolute bottom-0.5 left-1 text-[9px] font-extrabold bg-black/75 px-1 rounded text-white">#${idx + 1}</span>
+                    <button onclick="deleteSpinFrame(${idx})" class="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-red-600 text-white text-[10px] leading-none flex items-center justify-center">×</button>
+                </div>
+            `).join('');
+            strip.scrollLeft = strip.scrollWidth;
+        }
+
+        function deleteSpinFrame(index) {
+            appState.spinFrames.splice(index, 1);
+            renderCompassRing();
+            renderFilmstrip();
+            updateOnionSkin();
+        }
+
+        function clearSpinFrames() {
+            appState.spinFrames = [];
+            renderCompassRing();
+            renderFilmstrip();
+            updateOnionSkin();
+            showToast('Cleared walkaround frames');
+        }
+
+        function finishAndOpenTurntable() {
+            if (appState.spinFrames.length === 0) {
+                showToast('No frames yet—loading Demo Dirt Bike so you can test!', 'info');
+                loadDemoBikeSpin();
+                return;
+            }
+            switchSpinSubmode('viewer');
+        }
+
+        // ---------------------------------------------------------------------
+        // PROCEDURAL THREE.JS MOTOCROSS DIRT BIKE BUILDER
+        // (Powers both the 24-Angle Demo Spin Generator AND the 3D Garage Tab!)
+        // ---------------------------------------------------------------------
+        function createMotocrossBikeGroup(plasticsHex = '#FF5500') {
+            const bike = new THREE.Group();
+            bike.userData.plasticMeshes = [];
+
+            const matPlastic = new THREE.MeshStandardMaterial({ color: plasticsHex, roughness: 0.3, metalness: 0.1 });
+            const matDarkFrame = new THREE.MeshStandardMaterial({ color: 0x1F242B, roughness: 0.5, metalness: 0.6 });
+            const matTire = new THREE.MeshStandardMaterial({ color: 0x141619, roughness: 0.85 });
+            const matRim = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.25, metalness: 0.85 });
+            const matChrome = new THREE.MeshStandardMaterial({ color: 0xE5E7EB, roughness: 0.15, metalness: 0.95 });
+            const matGoldFork = new THREE.MeshStandardMaterial({ color: 0xD99B26, roughness: 0.25, metalness: 0.85 });
+            const matEngine = new THREE.MeshStandardMaterial({ color: 0x7A828C, roughness: 0.35, metalness: 0.8 });
+            const matSeat = new THREE.MeshStandardMaterial({ color: 0x181A1F, roughness: 0.9 });
+            const matPlateWhite = new THREE.MeshStandardMaterial({ color: 0xF9FAFB, roughness: 0.4 });
+
+            const registerPlastic = (mesh) => {
+                bike.userData.plasticMeshes.push(mesh);
+                return mesh;
+            };
+
+            // Helper to build spoked MX wheel with knobby tire & brake rotor
+            function buildMxWheel(radius, tireTube, wheelX, wheelY) {
+                const wGroup = new THREE.Group();
+                wGroup.position.set(wheelX, wheelY, 0);
+
+                const tire = new THREE.Mesh(new THREE.TorusGeometry(radius, tireTube, 14, 32), matTire);
+                wGroup.add(tire);
+
+                // Knobby treads around tire
+                for (let i = 0; i < 20; i++) {
+                    const ang = (i / 20) * Math.PI * 2;
+                    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.045, tireTube * 1.9), matTire);
+                    knob.position.set(Math.cos(ang) * (radius + tireTube * 0.82), Math.sin(ang) * (radius + tireTube * 0.82), 0);
+                    knob.rotation.z = ang;
+                    wGroup.add(knob);
+                }
+
+                // Black Anodized Rim
+                const rim = new THREE.Mesh(new THREE.TorusGeometry(radius - tireTube * 0.65, 0.024, 10, 28), matRim);
+                wGroup.add(rim);
+
+                // Center Hub
+                const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.16, 16), matPlastic);
+                hub.rotation.x = Math.PI / 2;
+                registerPlastic(hub);
+                wGroup.add(hub);
+
+                // Steel Brake Disc
+                const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.008, 20), matChrome);
+                disc.rotation.x = Math.PI / 2;
+                disc.position.z = 0.075;
+                wGroup.add(disc);
+
+                // Wire Spokes (16 crossed spokes)
+                for (let i = 0; i < 16; i++) {
+                    const ang = (i / 16) * Math.PI * 2;
+                    const spokeLen = radius - tireTube * 0.7;
+                    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, spokeLen, 6), matChrome);
+                    spoke.position.set(
+                        Math.cos(ang) * (spokeLen * 0.5),
+                        Math.sin(ang) * (spokeLen * 0.5),
+                        (i % 2 === 0 ? 0.035 : -0.035)
+                    );
+                    spoke.rotation.z = ang - Math.PI / 2;
+                    spoke.rotation.x = (i % 2 === 0 ? 0.08 : -0.08);
+                    wGroup.add(spoke);
+                }
+
+                return wGroup;
+            }
+
+            // Rear Wheel (-0.74, 0.36) & Front Wheel (+0.74, 0.38) -> ~1.48m wheelbase
+            bike.add(buildMxWheel(0.32, 0.075, -0.74, 0.39));
+            bike.add(buildMxWheel(0.35, 0.062, 0.74, 0.41));
+
+            // Swingarm (Left & Right aluminum arms)
+            [-0.085, 0.085].forEach(zOff => {
+                const arm = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.065, 0.03), matEngine);
+                arm.position.set(-0.44, 0.43, zOff);
+                arm.rotation.z = -0.11;
+                bike.add(arm);
+            });
+
+            // Rear Monoshock Spring (High-Vis Yellow/Orange)
+            const shock = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.34, 12), new THREE.MeshStandardMaterial({ color: 0xD4FF00, roughness: 0.3 }));
+            shock.position.set(-0.24, 0.66, 0);
+            shock.rotation.z = -0.35;
+            bike.add(shock);
+
+            // Main Perimeter Cradle Frame & Subframe
+            const backbone = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.032, 0.72, 10), matDarkFrame);
+            backbone.position.set(0.14, 0.86, 0);
+            backbone.rotation.z = -0.58;
+            bike.add(backbone);
+
+            const downtube = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.56, 10), matDarkFrame);
+            downtube.position.set(0.26, 0.68, 0);
+            downtube.rotation.z = 0.45;
+            bike.add(downtube);
+
+            // 450cc 4-Stroke Engine Block & Cylinder Head
+            const crankcase = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.22), matEngine);
+            crankcase.position.set(0.02, 0.49, 0);
+            bike.add(crankcase);
+
+            const cylinder = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.24, 12), matEngine);
+            cylinder.position.set(0.06, 0.67, 0);
+            cylinder.rotation.z = -0.12;
+            bike.add(cylinder);
+
+            const valveCover = registerPlastic(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.16), matPlastic));
+            valveCover.position.set(0.08, 0.80, 0);
+            valveCover.rotation.z = -0.12;
+            bike.add(valveCover);
+
+            // Exhaust Header Pipe & Factory Muffler Canister
+            const headerPipe = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.024, 10, 18, Math.PI * 0.85), matChrome);
+            headerPipe.position.set(0.16, 0.62, 0.11);
+            headerPipe.rotation.y = Math.PI / 2;
+            bike.add(headerPipe);
+
+            const midPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.68, 10), matChrome);
+            midPipe.position.set(-0.22, 0.75, 0.13);
+            midPipe.rotation.z = Math.PI / 2 - 0.28;
+            bike.add(midPipe);
+
+            const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.048, 0.38, 14), matEngine);
+            muffler.position.set(-0.62, 0.92, 0.14);
+            muffler.rotation.z = Math.PI / 2 - 0.22;
+            bike.add(muffler);
+
+            // USD Inverted Front Forks (Gold Upper Tubes + Chrome Lower Sliders)
+            [-0.10, 0.10].forEach(zOff => {
+                const upperFork = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.56, 14), matGoldFork);
+                upperFork.position.set(0.49, 0.94, zOff);
+                upperFork.rotation.z = 0.43;
+                bike.add(upperFork);
+
+                const lowerFork = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.46, 14), matChrome);
+                lowerFork.position.set(0.65, 0.58, zOff);
+                lowerFork.rotation.z = 0.43;
+                bike.add(lowerFork);
+
+                // Plastic Fork Guards
+                const guard = registerPlastic(new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.34, 0.045), matPlastic));
+                guard.position.set(0.67, 0.56, zOff * 1.15);
+                guard.rotation.z = 0.43;
+                bike.add(guard);
+            });
+
+            // Triple Clamps & Wide Motocross Handlebars + Crossbar Pad
+            const clampTop = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, 0.26), matDarkFrame);
+            clampTop.position.set(0.39, 1.14, 0);
+            clampTop.rotation.z = 0.43;
+            bike.add(clampTop);
+
+            const handlebar = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.78, 12), matDarkFrame);
+            handlebar.position.set(0.36, 1.23, 0);
+            handlebar.rotation.x = Math.PI / 2;
+            bike.add(handlebar);
+
+            const barPad = registerPlastic(new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.22, 12), matPlastic));
+            barPad.position.set(0.36, 1.24, 0);
+            barPad.rotation.x = Math.PI / 2;
+            bike.add(barPad);
+
+            // Grips
+            [-0.36, 0.36].forEach(zOff => {
+                const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.13, 10), matTire);
+                grip.position.set(0.36, 1.23, zOff);
+                grip.rotation.x = Math.PI / 2;
+                bike.add(grip);
+            });
+
+            // Fuel Tank, Radiator Shrouds, Seat, Front & Rear Fenders + Number Plates
+            const tank = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.22), matDarkFrame);
+            tank.position.set(0.16, 0.96, 0);
+            tank.rotation.z = -0.18;
+            bike.add(tank);
+
+            // Aggressive Angular Radiator Shrouds (Left & Right)
+            [-0.125, 0.125].forEach(zOff => {
+                const shroud = registerPlastic(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.025), matPlastic));
+                shroud.position.set(0.24, 0.92, zOff);
+                shroud.rotation.z = 0.22;
+                shroud.rotation.y = zOff > 0 ? -0.12 : 0.12;
+                bike.add(shroud);
+            });
+
+            // Long Motocross Gripper Seat
+            const seat = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.09, 0.19), matSeat);
+            seat.position.set(-0.22, 0.98, 0);
+            seat.rotation.z = -0.08;
+            bike.add(seat);
+
+            // High Swept Rear Tail Fender
+            const rearFender = registerPlastic(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.045, 0.17), matPlastic));
+            rearFender.position.set(-0.68, 1.03, 0);
+            rearFender.rotation.z = -0.16;
+            bike.add(rearFender);
+
+            // Side White Number Plates
+            [-0.105, 0.105].forEach(zOff => {
+                const sidePlate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.02), matPlateWhite);
+                sidePlate.position.set(-0.48, 0.95, zOff);
+                sidePlate.rotation.z = -0.14;
+                bike.add(sidePlate);
+            });
+
+            // High Motocross Front Fender
+            const frontFender = registerPlastic(new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.04, 0.15), matPlastic));
+            frontFender.position.set(0.64, 0.94, 0);
+            frontFender.rotation.z = -0.24;
+            bike.add(frontFender);
+
+            // Front White Stadium Number Plate
+            const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.22), matPlateWhite);
+            frontPlate.position.set(0.47, 1.08, 0);
+            frontPlate.rotation.z = 0.42;
+            bike.add(frontPlate);
+
+            return bike;
+        }
+
+        // ---------------------------------------------------------------------
+        // INSTANT 24-FRAME DEMO BIKE SPIN GENERATOR (Works Offline / Indoors!)
+        // ---------------------------------------------------------------------
+        function loadDemoBikeSpin() {
+            showToast('Rendering 24-angle 3D Factory MX-450F Spin...', 'info');
+
+            setTimeout(() => {
+                const width = 800;
+                const height = 600;
+                const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+                renderer.setSize(width, height);
+                renderer.outputEncoding = THREE.sRGBEncoding;
+
+                const scene = new THREE.Scene();
+                scene.background = new THREE.Color(0x12151A);
+
+                // Pit Garage Floor Grid & Podium Stand
+                const floor = new THREE.Mesh(
+                    new THREE.CylinderGeometry(1.45, 1.5, 0.05, 40),
+                    new THREE.MeshStandardMaterial({ color: 0x1D2128, roughness: 0.7, metalness: 0.2 })
+                );
+                floor.position.y = -0.025;
+                scene.add(floor);
+
+                const ringAccent = new THREE.Mesh(
+                    new THREE.TorusGeometry(1.42, 0.015, 8, 48),
+                    new THREE.MeshBasicMaterial({ color: 0xFF5500 })
+                );
+                ringAccent.rotation.x = Math.PI / 2;
+                ringAccent.position.y = 0.01;
+                scene.add(ringAccent);
+
+                // Center MX Box Stand
+                const stand = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.34, 0.36, 0.32),
+                    new THREE.MeshStandardMaterial({ color: 0x262B33, roughness: 0.5 })
+                );
+                stand.position.set(0, 0.18, 0);
+                scene.add(stand);
+
+                // Lighting
+                scene.add(new THREE.AmbientLight(0xffffff, 0.75));
+                const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+                keyLight.position.set(3, 5, 4);
+                scene.add(keyLight);
+                const rimLight = new THREE.DirectionalLight(0xFF6600, 0.65);
+                rimLight.position.set(-4, 3, -3);
+                scene.add(rimLight);
+
+                const bike = createMotocrossBikeGroup('#FF5500');
+                scene.add(bike);
+
+                const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 30);
+                const frames = [];
+
+                for (let i = 0; i < TOTAL_SPIN_STEPS; i++) {
+                    const angle = (i / TOTAL_SPIN_STEPS) * Math.PI * 2;
+                    const radius = 2.85;
+                    camera.position.set(
+                        Math.cos(angle) * radius,
+                        1.05,
+                        Math.sin(angle) * radius
+                    );
+                    camera.lookAt(0, 0.68, 0);
+                    renderer.render(scene, camera);
+                    frames.push(renderer.domElement.toDataURL('image/jpeg', 0.88));
+                }
+
+                renderer.dispose();
+
+                appState.spinFrames = frames;
+                appState.currentTurntableIndex = 0;
+                renderCompassRing();
+                renderFilmstrip();
+                switchMainTab('spin');
+                switchSpinSubmode('viewer');
+                showToast('Demo MX-450F 360° Spin Loaded! Drag left/right to spin!', 'success');
+            }, 40);
+        }
+
+        // ---------------------------------------------------------------------
+        // 360° INTERACTIVE TOUCH / GYRO TURNTABLE VIEWER
+        // ---------------------------------------------------------------------
+        function refreshTurntableViewer() {
+            const count = appState.spinFrames.length;
+            const empty = document.getElementById('turntableEmptyState');
+            const img = document.getElementById('turntableImage');
+            const slider = document.getElementById('turntableSlider');
+
+            if (count === 0) {
+                empty.classList.remove('hidden');
+                img.classList.add('hidden');
+                return;
+            }
+
+            empty.classList.add('hidden');
+            img.classList.remove('hidden');
+            slider.max = Math.max(0, count - 1);
+
+            if (appState.currentTurntableIndex >= count) {
+                appState.currentTurntableIndex = 0;
+            }
+            showTurntableFrame(appState.currentTurntableIndex);
+        }
+
+        function showTurntableFrame(index) {
+            const count = appState.spinFrames.length;
+            if (count === 0) return;
+
+            const wrapped = ((index % count) + count) % count;
+            appState.currentTurntableIndex = wrapped;
+
+            const img = document.getElementById('turntableImage');
+            img.src = appState.spinFrames[wrapped];
+
+            document.getElementById('turntableSlider').value = wrapped;
+            document.getElementById('turntableFrameCounter').textContent = `${wrapped + 1} / ${count}`;
+            const deg = Math.round((wrapped / count) * 360);
+            document.getElementById('turntableAngleLabel').textContent = `${deg}°`;
+        }
+
+        function onTurntableSlider(val) {
+            stopTurntableAutoSpin();
+            showTurntableFrame(parseInt(val, 10));
+        }
+
+        function setTurntableZoom(val) {
+            appState.turntableZoom = parseFloat(val);
+            const img = document.getElementById('turntableImage');
+            img.style.transform = `scale(${appState.turntableZoom})`;
+            document.getElementById('turntableZoomLabel').textContent = `${appState.turntableZoom.toFixed(1)}x`;
+        }
+
+        function toggleTurntableAutoSpin() {
+            if (appState.turntableAutoSpinId) {
+                stopTurntableAutoSpin();
+                return;
+            }
+            if (appState.spinFrames.length < 2) {
+                showToast('Load or capture at least 2 frames to spin!', 'warn');
+                return;
+            }
+            document.getElementById('autoSpinText').textContent = 'Pause';
+            appState.turntableAutoSpinId = setInterval(() => {
+                showTurntableFrame(appState.currentTurntableIndex + 1);
+            }, 95);
+        }
+
+        function stopTurntableAutoSpin() {
+            if (appState.turntableAutoSpinId) {
+                clearInterval(appState.turntableAutoSpinId);
+                appState.turntableAutoSpinId = null;
+            }
+            const label = document.getElementById('autoSpinText');
+            if (label) label.textContent = 'Auto Spin';
+        }
+
+        // Touch & Mouse Drag Scrubbing on Turntable Stage
+        function setupTurntableDragEvents() {
+            const stage = document.getElementById('turntableStage');
+            let isDragging = false;
+            let lastX = 0;
+
+            const startDrag = (clientX) => {
+                if (appState.spinFrames.length < 2) return;
+                isDragging = true;
+                lastX = clientX;
+                stopTurntableAutoSpin();
+            };
+
+            const moveDrag = (clientX) => {
+                if (!isDragging || appState.spinFrames.length < 2) return;
+                const deltaX = clientX - lastX;
+                const sensitivity = Math.max(10, Math.round(stage.clientWidth / (appState.spinFrames.length * 1.35)));
+                if (Math.abs(deltaX) >= sensitivity) {
+                    const steps = Math.trunc(deltaX / sensitivity);
+                    showTurntableFrame(appState.currentTurntableIndex - steps);
+                    lastX = clientX;
+                }
+            };
+
+            const endDrag = () => { isDragging = false; };
+
+            stage.addEventListener('mousedown', e => startDrag(e.clientX));
+            window.addEventListener('mousemove', e => moveDrag(e.clientX));
+            window.addEventListener('mouseup', endDrag);
+
+            stage.addEventListener('touchstart', e => {
+                if (e.touches.length === 1) startDrag(e.touches[0].clientX);
+            }, { passive: true });
+            stage.addEventListener('touchmove', e => {
+                if (e.touches.length === 1) moveDrag(e.touches[0].clientX);
+            }, { passive: true });
+            stage.addEventListener('touchend', endDrag);
+        }
+
+        // iPhone Gyroscope Tilt Control (DeviceOrientationEvent with iOS 13+ permission request)
+        async function toggleGyroTilt() {
+            if (appState.gyroEnabled) {
+                appState.gyroEnabled = false;
+                appState.gyroBaselineGamma = null;
+                window.removeEventListener('deviceorientation', handleGyroOrientation);
+                document.getElementById('gyroBtnLabel').textContent = 'Tilt Spin: Off';
+                showToast('Gyro Tilt Spin disabled');
+                return;
+            }
+
+            try {
+                if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                    const perm = await DeviceOrientationEvent.requestPermission();
+                    if (perm !== 'granted') {
+                        showToast('Motion sensor permission denied in iOS Settings', 'warn');
+                        return;
+                    }
+                }
+                stopTurntableAutoSpin();
+                appState.gyroEnabled = true;
+                appState.gyroBaselineGamma = null;
+                window.addEventListener('deviceorientation', handleGyroOrientation);
+                document.getElementById('gyroBtnLabel').textContent = 'Tilt Spin: ON';
+                showToast('Tilt your iPhone left & right to spin your bike!', 'success');
+            } catch (e) {
+                showToast('Gyroscope unavailable on this device—use touch swipe!', 'warn');
+            }
+        }
+
+        function handleGyroOrientation(event) {
+            if (!appState.gyroEnabled || appState.spinFrames.length < 2 || event.gamma === null) return;
+            if (appState.gyroBaselineGamma === null) {
+                appState.gyroBaselineGamma = event.gamma;
+            }
+            const diff = event.gamma - appState.gyroBaselineGamma; // -45 to +45 deg tilt
+            const clamped = Math.max(-40, Math.min(40, diff));
+            const norm = (clamped + 40) / 80; // 0..1
+            const idx = Math.floor(norm * appState.spinFrames.length);
+            showTurntableFrame(idx);
+        }
+
+        function updateRiderPlate() {
+            const name = document.getElementById('inputRiderName').value.trim() || 'FACTORY RIDER';
+            const num = document.getElementById('inputRaceNumber').value.trim() || '1';
+            document.getElementById('plateRiderName').textContent = name.toUpperCase();
+            document.getElementById('plateNumberBox').textContent = `#${num}`;
+        }
+
+        // Export Standalone Self-Contained Interactive 360° HTML File (Shareable via AirDrop / iMessage!)
+        function exportStandalone360Html() {
+            if (appState.spinFrames.length === 0) {
+                showToast('Capture or load Demo Spin frames first!', 'warn');
+                return;
+            }
+            const rider = (document.getElementById('inputRiderName').value.trim() || 'FACTORY RIDER').toUpperCase();
+            const num = document.getElementById('inputRaceNumber').value.trim() || '199';
+            const framesJson = JSON.stringify(appState.spinFrames);
+
+            const standaloneHtml = `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>${rider} #${num} - MotoScan 360</title>
+<style>
+body{margin:0;background:#0B0C0E;color:#fff;font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;touch-action:none;user-select:none}
+.card{width:94vw;max-width:640px;background:#16191E;border:2px solid #FF5500;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.8)}
+.hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#111317;border-bottom:1px solid rgba(255,255,255,.1)}
+.num{background:#D4FF00;color:#000;font-weight:900;padding:4px 10px;border-radius:8px;font-size:18px}
+.stage{position:relative;aspect-ratio:4/3;background:#090A0C;display:flex;align-items:center;justify-content:center}
+img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+.bar{padding:14px 16px;display:flex;gap:12px;align-items:center}
+input[type=range]{flex:1;accent-color:#FF5500}
+button{background:#FF5500;color:#000;border:none;font-weight:800;padding:8px 14px;border-radius:10px;cursor:pointer}
+</style></head><body>
+<div class="card">
+  <div class="hdr"><div style="display:flex;align-items:center;gap:10px"><span class="num">#${num}</span><b>${rider}</b></div><span style="font-size:12px;color:#D4FF00">MOTOSCAN 360°</span></div>
+  <div class="stage" id="st"><img id="im" alt="360 Bike"></div>
+  <div class="bar"><button id="sp">Spin</button><input id="sl" type="range" min="0" max="${appState.spinFrames.length - 1}" value="0"></div>
+</div>
+<script>
+const F=${framesJson};let idx=0,tm=null,drag=false,lx=0;
+const im=document.getElementById('im'),sl=document.getElementById('sl'),st=document.getElementById('st'),sp=document.getElementById('sp');
+function show(i){idx=((i%F.length)+F.length)%F.length;im.src=F[idx];sl.value=idx;}
+show(0);
+sl.oninput=e=>{clearInterval(tm);tm=null;show(+e.target.value)};
+sp.onclick=()=>{if(tm){clearInterval(tm);tm=null;sp.textContent='Spin';}else{sp.textContent='Pause';tm=setInterval(()=>show(idx+1),95);}};
+st.onpointerdown=e=>{drag=true;lx=e.clientX;clearInterval(tm);tm=null;};
+window.onpointermove=e=>{if(!drag)return;const d=e.clientX-lx;if(Math.abs(d)>14){show(idx-Math.sign(d));lx=e.clientX;}};
+window.onpointerup=()=>drag=false;
+<\/script></body></html>`;
+
+            triggerBlobDownload(new Blob([standaloneHtml], { type: 'text/html' }), `motoscan-360-${num}.html`);
+            showToast('Downloaded shareable 360° viewer HTML!', 'success');
+        }
+
+        async function downloadSpinZip() {
+            if (appState.spinFrames.length === 0) {
+                showToast('No 360° photos captured yet!', 'warn');
+                return;
+            }
+            showToast('Packaging numbered 360° photos into ZIP...', 'info');
+            const zip = new JSZip();
+            const folder = zip.folder('motoscan-360-spin');
+
+            appState.spinFrames.forEach((dataUrl, i) => {
+                const base64 = dataUrl.split(',')[1];
+                const numStr = String(i + 1).padStart(2, '0');
+                folder.file(`frame_${numStr}.jpg`, base64, { base64: true });
+            });
+
+            const blob = await zip.generateAsync({ type: 'blob' });
+            triggerBlobDownload(blob, 'motocross-360-spin-photos.zip');
+            showToast('Downloaded motocross-360-spin-photos.zip!', 'success');
+        }
+
+        // ---------------------------------------------------------------------
+        // TAB 2: 3-RING PHOTOGRAMMETRY DATASET CHECKLIST & ZIP EXPORT
+        // ---------------------------------------------------------------------
+        function renderMeshRingsUI() {
+            const configs = [
+                { key: 'ring1', target: 16, badgeId: 'ring1CountBadge', slotsId: 'ring1Slots', accent: 'border-moto-orange bg-moto-orange/25 text-moto-orange' },
+                { key: 'ring2', target: 16, badgeId: 'ring2CountBadge', slotsId: 'ring2Slots', accent: 'border-moto-neon bg-moto-neon/25 text-moto-neon' },
+                { key: 'ring3', target: 8,  badgeId: 'ring3CountBadge', slotsId: 'ring3Slots', accent: 'border-sky-400 bg-sky-400/25 text-sky-400' }
+            ];
+
+            let totalCaptured = 0;
+
+            configs.forEach(cfg => {
+                const arr = appState.meshRings[cfg.key];
+                totalCaptured += arr.length;
+                document.getElementById(cfg.badgeId).textContent = `${arr.length} / ${cfg.target}`;
+
+                const container = document.getElementById(cfg.slotsId);
+                let slotsHtml = '';
+                const totalSlots = Math.max(cfg.target, arr.length);
+
+                for (let i = 0; i < totalSlots; i++) {
+                    if (i < arr.length) {
+                        slotsHtml += `
+                            <div onclick="removeMeshPhoto('${cfg.key}', ${i})" class="relative aspect-square rounded-lg overflow-hidden border border-white/30 cursor-pointer" title="Tap to remove">
+                                <img src="${arr[i]}" class="w-full h-full object-cover" alt="Shot ${i + 1}">
+                                <span class="absolute bottom-0 right-0 text-[8px] font-bold bg-black/75 px-0.5 text-white">${i + 1}</span>
+                            </div>`;
+                    } else {
+                        slotsHtml += `
+                            <div class="aspect-square rounded-lg border border-dashed border-white/15 bg-black/40 flex items-center justify-center text-[10px] font-bold text-gray-500">
+                                ${i + 1}
+                            </div>`;
+                    }
+                }
+                container.innerHTML = slotsHtml;
+            });
+
+            document.getElementById('meshTotalCount').textContent = `${totalCaptured}/40`;
+            const pct = Math.min(100, Math.round((totalCaptured / 40) * 100));
+            document.getElementById('meshOverallBar').style.width = `${pct}%`;
+        }
+
+        function addMeshRingPhotos(event, ringKey) {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+
+            let done = 0;
+            files.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    // Keep higher 1600px resolution for photogrammetry feature matching
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.getElementById('captureCanvas');
+                        const maxDim = 1600;
+                        let w = img.width, h = img.height;
+                        if (w > maxDim || h > maxDim) {
+                            if (w >= h) { h = Math.round((h / w) * maxDim); w = maxDim; }
+                            else { w = Math.round((w / h) * maxDim); h = maxDim; }
+                        }
+                        canvas.width = w;
+                        canvas.height = h;
+                        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                        appState.meshRings[ringKey].push(canvas.toDataURL('image/jpeg', 0.9));
+                        done++;
+                        if (done === files.length) {
+                            playBeep(980, 0.06);
+                            renderMeshRingsUI();
+                            showToast(`Added ${done} photo${done > 1 ? 's' : ''} to ${ringKey.toUpperCase()}!`, 'success');
+                        }
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+            event.target.value = '';
+        }
+
+        function removeMeshPhoto(ringKey, idx) {
+            appState.meshRings[ringKey].splice(idx, 1);
+            renderMeshRingsUI();
+        }
+
+        function importWalkaroundToRing1() {
+            if (appState.spinFrames.length === 0) {
+                showToast('No frames in 360° Walkaround yet!', 'warn');
+                return;
+            }
+            // Sample up to 16 evenly spaced shots from 360 walkaround
+            const src = appState.spinFrames;
+            const picked = [];
+            const target = Math.min(16, src.length);
+            for (let i = 0; i < target; i++) {
+                const idx = Math.floor((i / target) * src.length);
+                picked.push(src[idx]);
+            }
+            appState.meshRings.ring1 = picked;
+            renderMeshRingsUI();
+            showToast(`Copied ${picked.length} walkaround frames into Ring 1!`, 'success');
+        }
+
+        async function downloadFullMeshDatasetZip() {
+            const r1 = appState.meshRings.ring1;
+            const r2 = appState.meshRings.ring2;
+            const r3 = appState.meshRings.ring3;
+            const total = r1.length + r2.length + r3.length;
+
+            if (total === 0) {
+                if (appState.spinFrames.length > 0) {
+                    importWalkaroundToRing1();
+                } else {
+                    showToast('Add photos to at least one ring first!', 'warn');
+                    return;
+                }
+            }
+
+            showToast('Building structured photogrammetry ZIP...', 'info');
+            const zip = new JSZip();
+            const root = zip.folder('motocross-scan-dataset');
+
+            let globalIndex = 1;
+            const writeRing = (arr, prefix) => {
+                arr.forEach((dataUrl, idx) => {
+                    const base64 = dataUrl.split(',')[1];
+                    const gNum = String(globalIndex++).padStart(3, '0');
+                    const rNum = String(idx + 1).padStart(2, '0');
+                    root.file(`${gNum}_${prefix}_${rNum}.jpg`, base64, { base64: true });
+                });
+            };
+
+            writeRing(appState.meshRings.ring1, 'ring1_eyelevel');
+            writeRing(appState.meshRings.ring2, 'ring2_lowangle');
+            writeRing(appState.meshRings.ring3, 'ring3_cockpit');
+
+            // Include helpful README instructions inside the ZIP
+            root.file('README_3D_RECONSTRUCTION.txt',
+`MOTOSCAN 360 - PHOTOGRAMMETRY DATASET
+=====================================
+Total Photos: ${globalIndex - 1}
+- Ring 1 (Eye-Level Plastics & Frame): ${appState.meshRings.ring1.length} photos
+- Ring 2 (Low-Angle Engine & Suspension): ${appState.meshRings.ring2.length} photos
+- Ring 3 (High-Angle Cockpit & Bars): ${appState.meshRings.ring3.length} photos
+
+HOW TO TURN THIS FOLDER INTO A 3D .GLB / .OBJ / .STL MESH:
+1. Mac (macOS Monterey or newer): Right-click folder or use RealityComposer / Finder Object Capture to generate a .USDZ or .OBJ in 3 minutes!
+2. PC / Mac Free Apps: Drop these numbered photos into Meshroom, RealityScan, or Polycam Web.
+3. View on iPhone: Save your .GLB, .OBJ, or .STL to your iPhone Files app and open it inside MotoScan 360 -> "3D Garage" tab!`);
+
+            const blob = await zip.generateAsync({ type: 'blob' });
+            triggerBlobDownload(blob, 'motocross-scan-photos.zip');
+            showToast('Downloaded motocross-scan-photos.zip!', 'success');
+        }
+
+        function triggerBlobDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => {
+                a.remove();
+                URL.revokeObjectURL(url);
+            }, 1500);
+        }
+
+        // ---------------------------------------------------------------------
+        // TAB 3: THREE.JS 3D GARAGE & .GLB / .OBJ / .STL MODEL INSPECTOR
+        // ---------------------------------------------------------------------
+        let threeGarage = {
+            initialized: false,
+            scene: null,
+            camera: null,
+            renderer: null,
+            controls: null,
+            activeModel: null,
+            proceduralBike: null,
+            rulerGroup: null,
+            wireframeOn: false,
+            rulerOn: false
+        };
+
+        function initThreeGarage() {
+            if (threeGarage.initialized) return;
+            const container = document.getElementById('threeViewportContainer');
+            const canvas = document.getElementById('threeCanvas');
+
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0D0F13);
+
+            const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.05, 100);
+            camera.position.set(2.3, 1.35, 2.35);
+
+            const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.outputEncoding = THREE.sRGBEncoding;
+
+            const controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.07;
+            controls.target.set(0, 0.65, 0);
+            controls.maxDistance = 12;
+            controls.minDistance = 0.6;
+
+            // Garage Grid & Lights
+            const grid = new THREE.GridHelper(5, 20, 0xFF5500, 0x22262E);
+            scene.add(grid);
+
+            scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+            const dir1 = new THREE.DirectionalLight(0xffffff, 1.15);
+            dir1.position.set(4, 6, 4);
+            scene.add(dir1);
+            const dir2 = new THREE.DirectionalLight(0xD4FF00, 0.4);
+            dir2.position.set(-4, 3, -4);
+            scene.add(dir2);
+
+            // Build Procedural MX-450F Dirt Bike + Center Stand
+            const bikeGroup = createMotocrossBikeGroup('#FF5500');
+            const stand = new THREE.Mesh(
+                new THREE.BoxGeometry(0.34, 0.36, 0.32),
+                new THREE.MeshStandardMaterial({ color: 0x232730, roughness: 0.6 })
+            );
+            stand.position.set(0, 0.18, 0);
+            bikeGroup.add(stand);
+            scene.add(bikeGroup);
+
+            // Build 3D Wheelbase Measurement Ruler Group (-0.74m rear axle to +0.74m front axle)
+            const rulerGroup = new THREE.Group();
+            const lineMat = new THREE.LineBasicMaterial({ color: 0xD4FF00 });
+            const pts = [
+                new THREE.Vector3(-0.74, 0.04, 0.38),
+                new THREE.Vector3(0.74, 0.04, 0.38),
+                new THREE.Vector3(0.74, 0.41, 0.38),
+                new THREE.Vector3(0.74, 0.04, 0.38),
+                new THREE.Vector3(-0.74, 0.04, 0.38),
+                new THREE.Vector3(-0.74, 0.39, 0.38)
+            ];
+            const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+            rulerGroup.add(new THREE.Line(lineGeo, lineMat));
+            [-0.74, 0.74].forEach(xPos => {
+                const marker = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.032, 12, 12),
+                    new THREE.MeshBasicMaterial({ color: 0xD4FF00 })
+                );
+                marker.position.set(xPos, 0.04, 0.38);
+                rulerGroup.add(marker);
+            });
+            rulerGroup.visible = false;
+            scene.add(rulerGroup);
+
+            threeGarage = {
+                initialized: true,
+                scene,
+                camera,
+                renderer,
+                controls,
+                activeModel: bikeGroup,
+                proceduralBike: bikeGroup,
+                rulerGroup,
+                wireframeOn: false,
+                rulerOn: false
+            };
+
+            function animateGarage() {
+                requestAnimationFrame(animateGarage);
+                if (appState.activeTab === '3d') {
+                    controls.update();
+                    renderer.render(scene, camera);
+                }
+            }
+            animateGarage();
+        }
+
+        function resizeThreeGarage() {
+            if (!threeGarage.initialized) return;
+            const container = document.getElementById('threeViewportContainer');
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            if (w === 0 || h === 0) return;
+            threeGarage.camera.aspect = w / h;
+            threeGarage.camera.updateProjectionMatrix();
+            threeGarage.renderer.setSize(w, h);
+        }
+
+        function setBikePlasticsColor(hexStr, colorName) {
+            initThreeGarage();
+            if (threeGarage.activeModel !== threeGarage.proceduralBike) {
+                resetProceduralBike();
+            }
+            const meshes = threeGarage.proceduralBike.userData.plasticMeshes || [];
+            meshes.forEach(m => m.material.color.set(hexStr));
+            showToast(`Plastics set to ${colorName}!`);
+        }
+
+        function toggle3DWireframe() {
+            initThreeGarage();
+            threeGarage.wireframeOn = !threeGarage.wireframeOn;
+            if (threeGarage.activeModel) {
+                threeGarage.activeModel.traverse(obj => {
+                    if (obj.isMesh && obj.material) {
+                        if (Array.isArray(obj.material)) {
+                            obj.material.forEach(m => m.wireframe = threeGarage.wireframeOn);
+                        } else {
+                            obj.material.wireframe = threeGarage.wireframeOn;
+                        }
+                    }
+                });
+            }
+            const btn = document.getElementById('btn3DWireframe');
+            btn.className = threeGarage.wireframeOn
+                ? 'py-2.5 px-2 rounded-xl bg-moto-orange text-black font-extrabold text-xs active:scale-95 transition'
+                : 'py-2.5 px-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-bold text-white active:scale-95 transition';
+        }
+
+        function toggle3DRuler() {
+            initThreeGarage();
+            threeGarage.rulerOn = !threeGarage.rulerOn;
+            threeGarage.rulerGroup.visible = threeGarage.rulerOn;
+            document.getElementById('rulerReadout').classList.toggle('hidden', !threeGarage.rulerOn);
+            const btn = document.getElementById('btn3DRuler');
+            btn.className = threeGarage.rulerOn
+                ? 'py-2.5 px-2 rounded-xl bg-moto-neon text-black font-extrabold text-xs active:scale-95 transition'
+                : 'py-2.5 px-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 text-xs font-bold text-white active:scale-95 transition';
+        }
+
+        function resetProceduralBike() {
+            initThreeGarage();
+            if (threeGarage.activeModel && threeGarage.activeModel !== threeGarage.proceduralBike) {
+                threeGarage.scene.remove(threeGarage.activeModel);
+            }
+            threeGarage.proceduralBike.visible = true;
+            threeGarage.activeModel = threeGarage.proceduralBike;
+            threeGarage.camera.position.set(2.3, 1.35, 2.35);
+            threeGarage.controls.target.set(0, 0.65, 0);
+            document.getElementById('modelTitleBadge').textContent = 'MX-450F Procedural Preview';
+            showToast('Reset to Factory MX-450F 3D Model');
+        }
+
+        // Load Real 3D Scan File (.GLB, .GLTF, .OBJ, .STL) from iPhone Files App
+        function loadUser3DModel(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            initThreeGarage();
+
+            const ext = file.name.split('.').pop().toLowerCase();
+            const url = URL.createObjectURL(file);
+            showToast(`Loading 3D scan: ${file.name}...`, 'info');
+
+            const mountLoadedObject = (obj3d) => {
+                // Auto-center and scale user scan cleanly onto the garage floor
+                const box = new THREE.Box3().setFromObject(obj3d);
+                const size = box.getSize(new THREE.Vector3());
+                const maxAxis = Math.max(size.x, size.y, size.z) || 1;
+                const scaleFactor = 1.8 / maxAxis;
+                obj3d.scale.setScalar(scaleFactor);
+
+                const scaledBox = new THREE.Box3().setFromObject(obj3d);
+                const center = scaledBox.getCenter(new THREE.Vector3());
+                obj3d.position.x -= center.x;
+                obj3d.position.z -= center.z;
+                obj3d.position.y -= scaledBox.min.y;
+
+                if (threeGarage.activeModel && threeGarage.activeModel !== threeGarage.proceduralBike) {
+                    threeGarage.scene.remove(threeGarage.activeModel);
+                }
+                threeGarage.proceduralBike.visible = false;
+                threeGarage.scene.add(obj3d);
+                threeGarage.activeModel = obj3d;
+
+                threeGarage.controls.target.set(0, (scaledBox.max.y - scaledBox.min.y) * 0.5, 0);
+                threeGarage.camera.position.set(2.2, 1.3, 2.2);
+                document.getElementById('modelTitleBadge').textContent = file.name;
+                URL.revokeObjectURL(url);
+                showToast(`Loaded ${file.name} in 3D Garage!`, 'success');
+            };
+
+            if (ext === 'glb' || ext === 'gltf') {
+                const loader = new THREE.GLTFLoader();
+                loader.load(url, gltf => mountLoadedObject(gltf.scene), undefined, () => {
+                    showToast('Could not parse .GLB/.GLTF file', 'warn');
+                });
+            } else if (ext === 'obj') {
+                const loader = new THREE.OBJLoader();
+                loader.load(url, obj => {
+                    obj.traverse(child => {
+                        if (child.isMesh) {
+                            child.material = new THREE.MeshStandardMaterial({ color: 0xE5E7EB, roughness: 0.45, metalness: 0.2 });
+                        }
+                    });
+                    mountLoadedObject(obj);
+                }, undefined, () => showToast('Could not parse .OBJ file', 'warn'));
+            } else if (ext === 'stl') {
+                const loader = new THREE.STLLoader();
+                loader.load(url, geometry => {
+                    geometry.computeVertexNormals();
+                    const mat = new THREE.MeshStandardMaterial({ color: 0xFF5500, roughness: 0.38, metalness: 0.2 });
+                    const mesh = new THREE.Mesh(geometry, mat);
+                    const wrap = new THREE.Group();
+                    wrap.add(mesh);
+                    mountLoadedObject(wrap);
+                }, undefined, () => showToast('Could not parse .STL file', 'warn'));
+            } else {
+                showToast('Unsupported format. Please select .GLB, .OBJ, or .STL', 'warn');
+            }
+            event.target.value = '';
+        }
+
+        // ---------------------------------------------------------------------
+        // INITIALIZE APP ON WINDOW LOAD
+        // ---------------------------------------------------------------------
+        window.onload = function () {
+            renderCompassRing();
+            renderMeshRingsUI();
+            setupTurntableDragEvents();
+            window.addEventListener('resize', resizeThreeGarage);
+        };
+    </script>
+</body>
+</html>
